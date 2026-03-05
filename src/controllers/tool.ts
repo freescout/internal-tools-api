@@ -1,5 +1,11 @@
 import { Request, Response } from "express";
-import { getToolById, getTools, GetToolsFilters } from "../services/tool.js";
+import {
+  createTool,
+  getToolById,
+  getTools,
+  GetToolsFilters,
+} from "../services/tool.js";
+import { createToolSchema } from "../validators/tool.js";
 
 export async function getToolsController(req: Request, res: Response) {
   try {
@@ -67,8 +73,43 @@ export async function getToolByIdController(req: Request, res: Response) {
   }
 }
 
-export function createTool(_req: Request, res: Response) {
-  res.json({ message: "get tools controller working" });
+export async function createToolController(req: Request, res: Response) {
+  try {
+    const parsed = createToolSchema.safeParse(req.body);
+
+    if (!parsed.success) {
+      res.status(400).json({
+        error: "Validation failed",
+        details: parsed.error.flatten().fieldErrors,
+      });
+      return;
+    }
+
+    const tool = await createTool(parsed.data);
+    res.status(201).json(tool);
+  } catch (error) {
+    if (error instanceof Error) {
+      if (error.message === "DUPLICATE_NAME") {
+        res.status(400).json({
+          error: "Validation failed",
+          details: { name: "Name already exists" },
+        });
+        return;
+      }
+      if (error.message === "INVALID_CATEGORY") {
+        res.status(400).json({
+          error: "Validation failed",
+          details: { category_id: "Category does not exist" },
+        });
+        return;
+      }
+    }
+    console.error(error);
+    res.status(500).json({
+      error: "Internal server error",
+      message: "Failed to create tool",
+    });
+  }
 }
 
 export function updateTool(_req: Request, res: Response) {

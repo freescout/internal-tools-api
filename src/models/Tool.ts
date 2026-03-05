@@ -1,19 +1,28 @@
-import { DataTypes, Model } from "sequelize";
+import {
+  CreationOptional,
+  DataTypes,
+  InferAttributes,
+  InferCreationAttributes,
+  Model,
+} from "sequelize";
 import { sequelize } from "../config/database";
 
-export class Tool extends Model {
-  declare id: number;
+export class Tool extends Model<
+  InferAttributes<Tool>,
+  InferCreationAttributes<Tool>
+> {
+  declare id: CreationOptional<number>;
   declare name: string;
-  declare description: string | null;
+  declare description: CreationOptional<string | null>;
   declare vendor: string | null;
-  declare website_url: string | null;
+  declare website_url: CreationOptional<string | null>;
   declare category_id: number;
   declare monthly_cost: number;
-  declare active_users_count: number;
+  declare active_users_count: CreationOptional<number>;
   declare owner_department: string;
-  declare status: "active" | "deprecated" | "trial";
-  declare created_at: Date;
-  declare updated_at: Date;
+  declare status: CreationOptional<"active" | "deprecated" | "trial">;
+  declare created_at: CreationOptional<Date>;
+  declare updated_at: CreationOptional<Date>;
 }
 
 Tool.init(
@@ -23,12 +32,19 @@ Tool.init(
       primaryKey: true,
       autoIncrement: true,
     },
-    name: { type: DataTypes.STRING(100), allowNull: false },
+    name: { type: DataTypes.STRING(100), allowNull: false, unique: true },
     description: { type: DataTypes.TEXT, allowNull: true },
-    vendor: { type: DataTypes.STRING(100), allowNull: true },
+    vendor: { type: DataTypes.STRING(100), allowNull: false },
     website_url: { type: DataTypes.STRING(255), allowNull: true },
     category_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
-    monthly_cost: { type: DataTypes.DECIMAL(10, 2), allowNull: false },
+    monthly_cost: {
+      type: DataTypes.DECIMAL(10, 2),
+      allowNull: false,
+      get() {
+        const raw = this.getDataValue("monthly_cost");
+        return raw === null ? null : Number(raw);
+      },
+    },
     active_users_count: {
       type: DataTypes.INTEGER,
       allowNull: false,

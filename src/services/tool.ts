@@ -1,5 +1,6 @@
 import { col, fn, Op, Order, WhereOptions } from "sequelize";
 import { Tool, Category, UsageLog } from "../models/index.js";
+import { CreateToolInput } from "../validators/tool.js";
 
 export interface GetToolsFilters {
   department?: string;
@@ -62,7 +63,7 @@ export async function getTools(filters: GetToolsFilters = {}) {
   });
 
   return {
-    data: rows,
+    data: rows.map((tool) => tool.toJSON()),
     pagination: {
       total: count,
       page: safePage,
@@ -103,7 +104,9 @@ export async function getToolById(id: number) {
 
   return {
     ...tool.toJSON(),
-    total_monthly_cost: Number(tool.monthly_cost) * tool.active_users_count,
+    total_monthly_cost:
+      Math.round(Number(tool.monthly_cost) * tool.active_users_count * 100) /
+      100,
     usage_metrics: {
       last_30_days: {
         total_sessions: Number((metrics as any)?.total_sessions) || 0,
@@ -112,4 +115,21 @@ export async function getToolById(id: number) {
       },
     },
   };
+}
+
+export async function createTool(input: CreateToolInput) {
+  const existingTool = await Tool.findOne({ where: { name: input.name } });
+
+  if (existingTool) {
+    throw new Error("DUPLICATE_NAME");
+  }
+
+  const category = await Category.findByPk(input.category_id);
+  if (!category) {
+    throw new Error("INVALID_CATEGORY");
+  }
+
+  const tool = await Tool.create(input);
+
+  return getToolById(tool.id);
 }
