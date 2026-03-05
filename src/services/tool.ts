@@ -1,5 +1,5 @@
-import { Op, Order, WhereOptions } from "sequelize";
-import { Tool, Category } from "../models/index.js";
+import { col, fn, Op, Order, WhereOptions } from "sequelize";
+import { Tool, Category, UsageLog } from "../models/index.js";
 
 export interface GetToolsFilters {
   department?: string;
@@ -70,5 +70,46 @@ export async function getTools(filters: GetToolsFilters = {}) {
       pages: Math.ceil(count / safeLimit),
     },
     filters_applied: filters,
+  };
+}
+
+export async function getToolById(id: number) {
+  const tool = await Tool.findByPk(id, {
+    include: [
+      {
+        model: Category,
+        as: "category",
+        attributes: ["id", "name"],
+      },
+    ],
+  });
+
+  if (!tool) return null;
+
+  const thirtyDaysAgo = new Date();
+  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+  const metrics = await UsageLog.findOne({
+    where: {
+      tool_id: id,
+      session_date: { [Op.gte]: thirtyDaysAgo },
+    },
+    attributes: [
+      [fn("COUNT", col("id")), "total_sessions"],
+      [fn("AVG", col("usage_minutes")), "avg_session_minutes"],
+    ],
+    raw: true,
+  });
+
+  return {
+    ...tool.toJSON(),
+    total_monthly_cost: Number(tool.monthly_cost) * tool.active_users_count,
+    usage_metrics: {
+      last_30_days: {
+        total_sessions: Number((metrics as any)?.total_sessions) || 0,
+        avg_session_minutes:
+          Math.round(Number((metrics as any)?.avg_session_minutes)) || 0,
+      },
+    },
   };
 }

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import {
   createTool,
-  getToolById,
+  getToolByIdController,
   getToolsController,
   updateTool,
 } from "../controllers/tool";
@@ -10,7 +10,7 @@ const router = Router();
 
 router.get("/", getToolsController);
 
-router.get("/:id", getToolById);
+router.get("/:id", getToolByIdController);
 router.post("/", createTool);
 router.put("/:id", updateTool);
 

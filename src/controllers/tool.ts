@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { getTools, GetToolsFilters } from "../services/tool.js";
+import { getToolById, getTools, GetToolsFilters } from "../services/tool.js";
 
 export async function getToolsController(req: Request, res: Response) {
   try {
@@ -36,8 +36,35 @@ export async function getToolsController(req: Request, res: Response) {
   }
 }
 
-export function getToolById(_req: Request, res: Response) {
-  res.json({ message: "get tools controller working" });
+export async function getToolByIdController(req: Request, res: Response) {
+  try {
+    const id = Number(req.params["id"]);
+
+    if (isNaN(id)) {
+      res
+        .status(400)
+        .json({ error: "Invalid ID", message: "ID must be a number" });
+      return;
+    }
+
+    const tool = await getToolById(id);
+
+    if (!tool) {
+      res.status(404).json({
+        error: "Tool not found",
+        message: `Tool with ID ${id} does not exist`,
+      });
+      return;
+    }
+
+    res.status(200).json(tool);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      error: "Internal server error",
+      message: "Failed to fetch tool",
+    });
+  }
 }
 
 export function createTool(_req: Request, res: Response) {
