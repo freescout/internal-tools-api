@@ -1,6 +1,6 @@
 import { col, fn, Op, Order, WhereOptions } from "sequelize";
 import { Tool, Category, UsageLog } from "../models/index.js";
-import { CreateToolInput } from "../validators/tool.js";
+import { CreateToolInput, UpdateToolInput } from "../validators/tool.js";
 
 export interface GetToolsFilters {
   department?: string;
@@ -132,4 +132,24 @@ export async function createTool(input: CreateToolInput) {
   const tool = await Tool.create(input);
 
   return getToolById(tool.id);
+}
+
+export async function updateTool(id: number, input: UpdateToolInput) {
+  const tool = await Tool.findByPk(id);
+
+  if (!tool) return null;
+
+  if (input.name && input.name !== tool.name) {
+    const existing = await Tool.findOne({ where: { name: input.name } });
+    if (existing) throw new Error("DUPLICATE_NAME");
+  }
+
+  if (input.category_id) {
+    const category = await Category.findByPk(input.category_id);
+    if (!category) throw new Error("INVALID_CATEGORY");
+  }
+
+  await tool.update(input);
+
+  return getToolById(id);
 }

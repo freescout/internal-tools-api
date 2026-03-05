@@ -21,3 +21,5 @@ export const createToolSchema = z.object({
 });
 
 export type CreateToolInput = z.infer<typeof createToolSchema>;
+export const updateToolSchema = createToolSchema.partial();
+export type UpdateToolInput = z.infer<typeof updateToolSchema>;

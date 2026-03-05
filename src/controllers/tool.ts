@@ -4,8 +4,9 @@ import {
   getToolById,
   getTools,
   GetToolsFilters,
+  updateTool,
 } from "../services/tool.js";
-import { createToolSchema } from "../validators/tool.js";
+import { createToolSchema, updateToolSchema } from "../validators/tool.js";
 
 export async function getToolsController(req: Request, res: Response) {
   try {
@@ -32,8 +33,6 @@ export async function getToolsController(req: Request, res: Response) {
       ...(req.query["sort_by"] && { sort_by: req.query["sort_by"] as string }),
       ...(req.query["order"] && { order: req.query["order"] as string }),
     };
-    console.log("Query params:", req.query);
-    console.log("Filters:", filters);
     const tools = await getTools(filters);
     res.json(tools);
   } catch (error) {
@@ -112,6 +111,59 @@ export async function createToolController(req: Request, res: Response) {
   }
 }
 
-export function updateTool(_req: Request, res: Response) {
-  res.json({ message: "get tools controller working" });
+export async function updateToolController(req: Request, res: Response) {
+  try {
+    const id = Number(req.params["id"]);
+
+    if (isNaN(id)) {
+      res
+        .status(400)
+        .json({ error: "Invalid ID", message: "ID must be a number" });
+      return;
+    }
+
+    const parsed = updateToolSchema.safeParse(req.body);
+
+    if (!parsed.success) {
+      res.status(400).json({
+        error: "Validation failed",
+        details: parsed.error.flatten().fieldErrors,
+      });
+      return;
+    }
+
+    const tool = await updateTool(id, parsed.data);
+
+    if (!tool) {
+      res.status(404).json({
+        error: "Tool not found",
+        message: `Tool with ID ${id} does not exist`,
+      });
+      return;
+    }
+
+    res.json(tool);
+  } catch (error) {
+    if (error instanceof Error) {
+      if (error.message === "DUPLICATE_NAME") {
+        res.status(400).json({
+          error: "Validation failed",
+          details: { name: "Name already exists" },
+        });
+        return;
+      }
+      if (error.message === "INVALID_CATEGORY") {
+        res.status(400).json({
+          error: "Validation failed",
+          details: { category_id: "Category does not exist" },
+        });
+        return;
+      }
+    }
+    console.error(error);
+    res.status(500).json({
+      error: "Internal server error",
+      message: "Failed to update tool",
+    });
+  }
 }
