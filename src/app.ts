@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import toolRoutes from "./routes/tool.js";
+import { errorHandler } from "./middlewares/errorHandler.js";
 
 const app = express();
 
@@ -12,5 +13,7 @@ app.get("/health", (_req, res) => {
 });
 
 app.use("/api/tools", toolRoutes);
+
+app.use(errorHandler);
 
 export default app;
