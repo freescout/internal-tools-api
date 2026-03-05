@@ -1,5 +1,6 @@
 import { sequelize } from "./config/database";
 import app from "./app";
+import "./models/index.js";
 
 const PORT = process.env.PORT || 3000;
 
