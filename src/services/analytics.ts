@@ -33,7 +33,11 @@ interface DepartmentCostsSummary {
 export async function getDepartmentCosts(
   sortBy: SortByDept = "total_cost",
   order: SortOrder = "DESC",
-): Promise<{ data: DepartmentCostRow[]; summary: DepartmentCostsSummary }> {
+): Promise<{
+  data: DepartmentCostRow[];
+  summary: DepartmentCostsSummary;
+  message?: string;
+}> {
   const sortField = sortBy === "department" ? "department" : "total_cost";
 
   const rows = await sequelize.query<{
@@ -88,6 +92,18 @@ export async function getDepartmentCosts(
     most_expensive_department: sorted[0]?.department ?? "",
   };
 
+  if (data.length === 0) {
+    return {
+      data: [],
+      message: "No analytics data available - ensure tools data exists",
+      summary: {
+        total_company_cost: 0,
+        departments_count: 0,
+        most_expensive_department: "",
+      },
+    };
+  }
+
   return { data, summary };
 }
 
@@ -139,6 +155,18 @@ export async function getExpensiveTools(
     { type: QueryTypes.SELECT, replacements: { minCost } },
   );
 
+  if (rows.length === 0) {
+    return {
+      data: [],
+      message: "No analytics data available - ensure tools data exists",
+      analysis: {
+        total_tools_analyzed: 0,
+        avg_cost_per_user_company: 0,
+        potential_savings_identified: 0,
+      },
+    };
+  }
+
   const totalToolsAnalyzed = rows.length;
   let potentialSavings = 0;
 
@@ -168,11 +196,11 @@ export async function getExpensiveTools(
   });
 
   return {
-    data: allData.slice(0, limit), // ← top N only in response
+    data: allData.slice(0, limit),
     analysis: {
       total_tools_analyzed: totalToolsAnalyzed,
       avg_cost_per_user_company: round2(avgCostPerUser),
-      potential_savings_identified: round2(potentialSavings), // ← across ALL tools
+      potential_savings_identified: round2(potentialSavings),
     },
   };
 }
@@ -198,6 +226,14 @@ export async function getToolsByCategory() {
     { type: QueryTypes.SELECT },
   );
 
+  if (rows.length === 0) {
+    return {
+      data: [],
+      message: "No analytics data available - ensure tools data exists",
+      insights: { most_expensive_category: "", most_efficient_category: "" },
+    };
+  }
+
   const totalCompanyCost = rows.reduce(
     (acc, r) => acc + parseFloat(r.total_cost),
     0,
@@ -219,7 +255,6 @@ export async function getToolsByCategory() {
     };
   });
 
-  // most_expensive_category: highest total_cost, alphabetical on tie
   const mostExpensiveCategory =
     [...data].sort((a, b) =>
       b.total_cost !== a.total_cost
@@ -227,7 +262,6 @@ export async function getToolsByCategory() {
         : a.category_name.localeCompare(b.category_name),
     )[0]?.category_name ?? "";
 
-  // most_efficient_category: lowest average_cost_per_user, exclude 0-user categories
   const withUsers = data.filter((d) => d.total_users > 0);
   const mostEfficientCategory =
     [...withUsers].sort((a, b) =>
@@ -287,6 +321,18 @@ export async function getLowUsageTools(maxUsers: number = 5) {
      ORDER BY monthly_cost DESC`,
     { type: QueryTypes.SELECT, replacements: { maxUsers } },
   );
+
+  if (rows.length === 0) {
+    return {
+      data: [],
+      message: "No analytics data available - ensure tools data exists",
+      savings_analysis: {
+        total_underutilized_tools: 0,
+        potential_monthly_savings: 0,
+        potential_annual_savings: 0,
+      },
+    };
+  }
 
   let potentialMonthlySavings = 0;
 
@@ -360,6 +406,18 @@ export async function getVendorSummary() {
     { type: QueryTypes.SELECT },
   );
 
+  if (rows.length === 0) {
+    return {
+      data: [],
+      message: "No analytics data available - ensure tools data exists",
+      vendor_insights: {
+        most_expensive_vendor: "",
+        most_efficient_vendor: "",
+        single_tool_vendors: 0,
+      },
+    };
+  }
+
   const data = rows.map((r) => {
     const totalUsers = parseInt(r.total_users, 10);
     const totalCost = parseFloat(r.total_monthly_cost);
@@ -376,12 +434,10 @@ export async function getVendorSummary() {
     };
   });
 
-  // most_expensive_vendor: highest total_monthly_cost
   const mostExpensiveVendor =
     [...data].sort((a, b) => b.total_monthly_cost - a.total_monthly_cost)[0]
       ?.vendor ?? "";
 
-  // most_efficient_vendor: lowest average_cost_per_user, exclude 0-user vendors
   const vendorsWithUsers = data.filter((d) => d.total_users > 0);
   const mostEfficientVendor =
     [...vendorsWithUsers].sort((a, b) =>
@@ -390,7 +446,6 @@ export async function getVendorSummary() {
         : a.vendor.localeCompare(b.vendor),
     )[0]?.vendor ?? "";
 
-  // single_tool_vendors: vendors with exactly 1 active tool
   const singleToolVendors = data.filter((d) => d.tools_count === 1).length;
 
   return {
