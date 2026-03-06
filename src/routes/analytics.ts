@@ -3,6 +3,7 @@ import { Router } from "express";
 import {
   departmentCosts,
   expensiveTools,
+  lowUsageTools,
   toolsByCategory,
 } from "../controllers/analytics.js";
 
@@ -212,5 +213,70 @@ router.get("/expensive-tools", expensiveTools);
  */
 
 router.get("/tools-by-category", toolsByCategory);
+
+/**
+ * @swagger
+ * /analytics/low-usage-tools:
+ *   get:
+ *     summary: Outils sous-utilisés avec analyse d'économies potentielles
+ *     description: >
+ *       Retourne les outils actifs avec peu d'utilisateurs,
+ *       avec niveau d'alerte et recommandations d'action.
+ *     tags: [Analytics]
+ *     parameters:
+ *       - in: query
+ *         name: max_users
+ *         schema:
+ *           type: integer
+ *           minimum: 0
+ *           default: 5
+ *         description: Seuil maximum d'utilisateurs actifs
+ *     responses:
+ *       200:
+ *         description: Liste des outils sous-utilisés avec recommandations
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       id:
+ *                         type: integer
+ *                       name:
+ *                         type: string
+ *                       monthly_cost:
+ *                         type: number
+ *                       active_users_count:
+ *                         type: integer
+ *                       cost_per_user:
+ *                         type: number
+ *                       department:
+ *                         type: string
+ *                       vendor:
+ *                         type: string
+ *                       warning_level:
+ *                         type: string
+ *                         enum: [low, medium, high]
+ *                       potential_action:
+ *                         type: string
+ *                 savings_analysis:
+ *                   type: object
+ *                   properties:
+ *                     total_underutilized_tools:
+ *                       type: integer
+ *                     potential_monthly_savings:
+ *                       type: number
+ *                     potential_annual_savings:
+ *                       type: number
+ *       400:
+ *         description: Paramètre invalide
+ *       500:
+ *         description: Erreur serveur
+ */
+router.get("/low-usage-tools", lowUsageTools);
 
 export default router;

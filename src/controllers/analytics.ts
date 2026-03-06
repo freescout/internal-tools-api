@@ -3,6 +3,7 @@ import { Request, Response, NextFunction } from "express";
 import {
   getDepartmentCosts,
   getExpensiveTools,
+  getLowUsageTools,
   getToolsByCategory,
 } from "../services/analytics.js";
 
@@ -69,6 +70,32 @@ export async function toolsByCategory(
 ): Promise<void> {
   try {
     const result = await getToolsByCategory();
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+// ─── GET /api/analytics/low-usage-tools ──────────────────────────────────────
+
+export async function lowUsageTools(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const maxUsersRaw =
+      req.query.max_users !== undefined ? Number(req.query.max_users) : 5;
+
+    if (!Number.isInteger(maxUsersRaw) || maxUsersRaw < 0) {
+      res.status(400).json({
+        error: "Invalid analytics parameter",
+        details: { max_users: "Must be a non-negative integer" },
+      });
+      return;
+    }
+
+    const result = await getLowUsageTools(maxUsersRaw);
     res.json(result);
   } catch (err) {
     next(err);

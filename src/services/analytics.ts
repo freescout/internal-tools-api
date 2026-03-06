@@ -244,3 +244,86 @@ export async function getToolsByCategory() {
     },
   };
 }
+
+// ─── GET /api/analytics/low-usage-tools ──────────────────────────────────────
+
+type WarningLevel = "low" | "medium" | "high";
+
+function getWarningLevel(
+  costPerUser: number,
+  hasNoUsers: boolean,
+): WarningLevel {
+  if (hasNoUsers) return "high";
+  if (costPerUser > 50) return "high";
+  if (costPerUser >= 20) return "medium";
+  return "low";
+}
+
+function getPotentialAction(warningLevel: WarningLevel): string {
+  switch (warningLevel) {
+    case "high":
+      return "Consider canceling or downgrading";
+    case "medium":
+      return "Review usage and consider optimization";
+    case "low":
+      return "Monitor usage trends";
+    default:
+      return "Monitor usage trends";
+  }
+}
+
+export async function getLowUsageTools(maxUsers: number = 5) {
+  const rows = await sequelize.query<{
+    id: string;
+    name: string;
+    monthly_cost: string;
+    active_users_count: string;
+    owner_department: string;
+    vendor: string;
+  }>(
+    `SELECT id, name, monthly_cost, active_users_count, owner_department, vendor
+     FROM tools
+     WHERE status = 'active' AND active_users_count <= :maxUsers
+     ORDER BY monthly_cost DESC`,
+    { type: QueryTypes.SELECT, replacements: { maxUsers } },
+  );
+
+  let potentialMonthlySavings = 0;
+
+  const data = rows.map((r) => {
+    const monthlyCost = parseFloat(r.monthly_cost);
+    const activeUsers = parseInt(r.active_users_count, 10);
+    const hasNoUsers = activeUsers === 0;
+    const costPerUser = hasNoUsers
+      ? round2(monthlyCost)
+      : round2(monthlyCost / activeUsers);
+    const warningLevel = getWarningLevel(costPerUser, hasNoUsers);
+
+    if (warningLevel === "high" || warningLevel === "medium") {
+      potentialMonthlySavings += monthlyCost;
+    }
+
+    return {
+      id: parseInt(r.id, 10),
+      name: r.name,
+      monthly_cost: round2(monthlyCost),
+      active_users_count: activeUsers,
+      cost_per_user: costPerUser,
+      department: r.owner_department,
+      vendor: r.vendor,
+      warning_level: warningLevel,
+      potential_action: getPotentialAction(warningLevel),
+    };
+  });
+
+  const potentialMonthly = round2(potentialMonthlySavings);
+
+  return {
+    data,
+    savings_analysis: {
+      total_underutilized_tools: data.length,
+      potential_monthly_savings: potentialMonthly,
+      potential_annual_savings: round2(potentialMonthly * 12),
+    },
+  };
+}
