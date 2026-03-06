@@ -5,6 +5,7 @@ import {
   expensiveTools,
   lowUsageTools,
   toolsByCategory,
+  vendorSummary,
 } from "../controllers/analytics.js";
 
 const router = Router();
@@ -278,5 +279,62 @@ router.get("/tools-by-category", toolsByCategory);
  *         description: Erreur serveur
  */
 router.get("/low-usage-tools", lowUsageTools);
+
+/**
+ * @swagger
+ * /analytics/vendor-summary:
+ *   get:
+ *     summary: Analyse et comparaison des fournisseurs
+ *     description: >
+ *       Retourne les coûts agrégés par fournisseur pour les outils actifs,
+ *       avec rating d'efficacité et insights de consolidation.
+ *     tags: [Analytics]
+ *     responses:
+ *       200:
+ *         description: Résumé par vendor avec insights
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       vendor:
+ *                         type: string
+ *                         example: Google
+ *                       tools_count:
+ *                         type: integer
+ *                         example: 4
+ *                       total_monthly_cost:
+ *                         type: number
+ *                         example: 234.50
+ *                       total_users:
+ *                         type: integer
+ *                         example: 67
+ *                       departments:
+ *                         type: string
+ *                         example: "Engineering,Marketing,Sales"
+ *                       average_cost_per_user:
+ *                         type: number
+ *                         example: 3.50
+ *                       vendor_efficiency:
+ *                         type: string
+ *                         enum: [excellent, good, average, poor]
+ *                 vendor_insights:
+ *                   type: object
+ *                   properties:
+ *                     most_expensive_vendor:
+ *                       type: string
+ *                     most_efficient_vendor:
+ *                       type: string
+ *                     single_tool_vendors:
+ *                       type: integer
+ *       500:
+ *         description: Erreur serveur
+ */
+router.get("/vendor-summary", vendorSummary);
 
 export default router;

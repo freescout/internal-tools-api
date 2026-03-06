@@ -327,3 +327,78 @@ export async function getLowUsageTools(maxUsers: number = 5) {
     },
   };
 }
+
+// ─── GET /api/analytics/vendor-summary ───────────────────────────────────────
+
+type VendorEfficiency = "excellent" | "good" | "average" | "poor";
+
+function getVendorEfficiency(avgCostPerUser: number): VendorEfficiency {
+  if (avgCostPerUser < 5) return "excellent";
+  if (avgCostPerUser < 15) return "good";
+  if (avgCostPerUser <= 25) return "average";
+  return "poor";
+}
+
+export async function getVendorSummary() {
+  const rows = await sequelize.query<{
+    vendor: string;
+    tools_count: string;
+    total_monthly_cost: string;
+    total_users: string;
+    departments: string;
+  }>(
+    `SELECT
+       vendor,
+       COUNT(*)                                                                    AS tools_count,
+       COALESCE(SUM(monthly_cost), 0)                                              AS total_monthly_cost,
+       COALESCE(SUM(active_users_count), 0)                                        AS total_users,
+       GROUP_CONCAT(DISTINCT owner_department ORDER BY owner_department ASC SEPARATOR ',') AS departments
+     FROM tools
+     WHERE status = 'active'
+     GROUP BY vendor
+     ORDER BY total_monthly_cost DESC`,
+    { type: QueryTypes.SELECT },
+  );
+
+  const data = rows.map((r) => {
+    const totalUsers = parseInt(r.total_users, 10);
+    const totalCost = parseFloat(r.total_monthly_cost);
+    const avgCostPerUser = totalUsers > 0 ? round2(totalCost / totalUsers) : 0;
+
+    return {
+      vendor: r.vendor,
+      tools_count: parseInt(r.tools_count, 10),
+      total_monthly_cost: round2(totalCost),
+      total_users: totalUsers,
+      departments: r.departments ?? "",
+      average_cost_per_user: avgCostPerUser,
+      vendor_efficiency: getVendorEfficiency(avgCostPerUser),
+    };
+  });
+
+  // most_expensive_vendor: highest total_monthly_cost
+  const mostExpensiveVendor =
+    [...data].sort((a, b) => b.total_monthly_cost - a.total_monthly_cost)[0]
+      ?.vendor ?? "";
+
+  // most_efficient_vendor: lowest average_cost_per_user, exclude 0-user vendors
+  const vendorsWithUsers = data.filter((d) => d.total_users > 0);
+  const mostEfficientVendor =
+    [...vendorsWithUsers].sort((a, b) =>
+      a.average_cost_per_user !== b.average_cost_per_user
+        ? a.average_cost_per_user - b.average_cost_per_user
+        : a.vendor.localeCompare(b.vendor),
+    )[0]?.vendor ?? "";
+
+  // single_tool_vendors: vendors with exactly 1 active tool
+  const singleToolVendors = data.filter((d) => d.tools_count === 1).length;
+
+  return {
+    data,
+    vendor_insights: {
+      most_expensive_vendor: mostExpensiveVendor,
+      most_efficient_vendor: mostEfficientVendor,
+      single_tool_vendors: singleToolVendors,
+    },
+  };
+}

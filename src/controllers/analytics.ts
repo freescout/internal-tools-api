@@ -5,6 +5,7 @@ import {
   getExpensiveTools,
   getLowUsageTools,
   getToolsByCategory,
+  getVendorSummary,
 } from "../services/analytics.js";
 
 // ─── GET /api/analytics/department-costs ─────────────────────────────────────
@@ -96,6 +97,21 @@ export async function lowUsageTools(
     }
 
     const result = await getLowUsageTools(maxUsersRaw);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+// ─── GET /api/analytics/vendor-summary ───────────────────────────────────────
+
+export async function vendorSummary(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const result = await getVendorSummary();
     res.json(result);
   } catch (err) {
     next(err);
