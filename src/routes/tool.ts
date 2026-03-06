@@ -135,22 +135,29 @@ const router = Router();
  *                 type: string
  *                 minLength: 2
  *                 maxLength: 100
+ *                 example: "Linear"
  *               description:
  *                 type: string
+ *                 example: "Issue tracking and project management"
  *               vendor:
  *                 type: string
  *                 maxLength: 100
+ *                 example: "Linear Inc"
  *               website_url:
  *                 type: string
  *                 format: uri
+ *                 example: "https://linear.app"
  *               category_id:
  *                 type: integer
+ *                 example: 2
  *               monthly_cost:
  *                 type: number
  *                 minimum: 0
+ *                 example: 8.00
  *               owner_department:
  *                 type: string
  *                 enum: [Engineering, Sales, Marketing, HR, Finance, Operations, Design]
+ *                 example: "Engineering"
  *     responses:
  *       201:
  *         description: Tool created
@@ -178,6 +185,7 @@ const router = Router();
  *         required: true
  *         schema:
  *           type: integer
+ *         example: 5
  *     requestBody:
  *       required: true
  *       content:
@@ -187,23 +195,31 @@ const router = Router();
  *             properties:
  *               name:
  *                 type: string
+ *                 example: "Confluence"
  *               description:
  *                 type: string
+ *                 example: "Updated description after renewal"
  *               vendor:
  *                 type: string
+ *                 example: "Atlassian"
  *               website_url:
  *                 type: string
  *                 format: uri
+ *                 example: "https://confluence.atlassian.com"
  *               category_id:
  *                 type: integer
+ *                 example: 2
  *               monthly_cost:
  *                 type: number
+ *                 example: 7.00
  *               owner_department:
  *                 type: string
  *                 enum: [Engineering, Sales, Marketing, HR, Finance, Operations, Design]
+ *                 example: "Engineering"
  *               status:
  *                 type: string
  *                 enum: [active, deprecated, trial]
+ *                 example: "deprecated"
  *     responses:
  *       200:
  *         description: Tool updated
@@ -217,6 +233,12 @@ const router = Router();
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Error'
+ *       400:
+ *         description: Validation failed
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ValidationError'
  */
 
 router.get("/", getToolsController);
