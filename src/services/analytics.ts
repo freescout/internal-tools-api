@@ -176,3 +176,71 @@ export async function getExpensiveTools(
     },
   };
 }
+
+// ─── GET /api/analytics/tools-by-category ────────────────────────────────────
+
+export async function getToolsByCategory() {
+  const rows = await sequelize.query<{
+    category_name: string;
+    tools_count: string;
+    total_cost: string;
+    total_users: string;
+  }>(
+    `SELECT
+       c.name                                 AS category_name,
+       COUNT(t.id)                            AS tools_count,
+       COALESCE(SUM(t.monthly_cost), 0)       AS total_cost,
+       COALESCE(SUM(t.active_users_count), 0) AS total_users
+     FROM categories c
+     LEFT JOIN tools t ON t.category_id = c.id AND t.status = 'active'
+     GROUP BY c.id, c.name
+     ORDER BY total_cost DESC`,
+    { type: QueryTypes.SELECT },
+  );
+
+  const totalCompanyCost = rows.reduce(
+    (acc, r) => acc + parseFloat(r.total_cost),
+    0,
+  );
+
+  const data = rows.map((r) => {
+    const totalCost = parseFloat(r.total_cost);
+    const totalUsers = parseInt(r.total_users, 10);
+
+    return {
+      category_name: r.category_name,
+      tools_count: parseInt(r.tools_count, 10),
+      total_cost: round2(totalCost),
+      total_users: totalUsers,
+      percentage_of_budget:
+        totalCompanyCost > 0 ? round1((totalCost / totalCompanyCost) * 100) : 0,
+      average_cost_per_user:
+        totalUsers > 0 ? round2(totalCost / totalUsers) : 0,
+    };
+  });
+
+  // most_expensive_category: highest total_cost, alphabetical on tie
+  const mostExpensiveCategory =
+    [...data].sort((a, b) =>
+      b.total_cost !== a.total_cost
+        ? b.total_cost - a.total_cost
+        : a.category_name.localeCompare(b.category_name),
+    )[0]?.category_name ?? "";
+
+  // most_efficient_category: lowest average_cost_per_user, exclude 0-user categories
+  const withUsers = data.filter((d) => d.total_users > 0);
+  const mostEfficientCategory =
+    [...withUsers].sort((a, b) =>
+      a.average_cost_per_user !== b.average_cost_per_user
+        ? a.average_cost_per_user - b.average_cost_per_user
+        : a.category_name.localeCompare(b.category_name),
+    )[0]?.category_name ?? "";
+
+  return {
+    data,
+    insights: {
+      most_expensive_category: mostExpensiveCategory,
+      most_efficient_category: mostEfficientCategory,
+    },
+  };
+}

@@ -1,6 +1,10 @@
 // src/routes/analytics.ts
 import { Router } from "express";
-import { departmentCosts, expensiveTools } from "../controllers/analytics.js";
+import {
+  departmentCosts,
+  expensiveTools,
+  toolsByCategory,
+} from "../controllers/analytics.js";
 
 const router = Router();
 
@@ -153,5 +157,60 @@ router.get("/department-costs", departmentCosts);
  */
 
 router.get("/expensive-tools", expensiveTools);
+
+/**
+ * @swagger
+ * /analytics/tools-by-category:
+ *   get:
+ *     summary: Répartition des outils et coûts par catégorie
+ *     description: >
+ *       Retourne les coûts agrégés par catégorie pour les outils actifs,
+ *       avec pourcentage du budget et coût moyen par utilisateur.
+ *     tags: [Analytics]
+ *     responses:
+ *       200:
+ *         description: Analyse par catégorie avec insights
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       category_name:
+ *                         type: string
+ *                         example: Development
+ *                       tools_count:
+ *                         type: integer
+ *                         example: 8
+ *                       total_cost:
+ *                         type: number
+ *                         example: 650.00
+ *                       total_users:
+ *                         type: integer
+ *                         example: 67
+ *                       percentage_of_budget:
+ *                         type: number
+ *                         example: 26.5
+ *                       average_cost_per_user:
+ *                         type: number
+ *                         example: 9.70
+ *                 insights:
+ *                   type: object
+ *                   properties:
+ *                     most_expensive_category:
+ *                       type: string
+ *                       example: Development
+ *                     most_efficient_category:
+ *                       type: string
+ *                       example: Communication
+ *       500:
+ *         description: Erreur serveur
+ */
+
+router.get("/tools-by-category", toolsByCategory);
 
 export default router;

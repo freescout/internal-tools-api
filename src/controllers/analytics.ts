@@ -3,6 +3,7 @@ import { Request, Response, NextFunction } from "express";
 import {
   getDepartmentCosts,
   getExpensiveTools,
+  getToolsByCategory,
 } from "../services/analytics.js";
 
 // ─── GET /api/analytics/department-costs ─────────────────────────────────────
@@ -53,6 +54,21 @@ export async function expensiveTools(
     }
 
     const result = await getExpensiveTools(limitRaw, minCostRaw);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+// ─── GET /api/analytics/tools-by-category ────────────────────────────────────
+
+export async function toolsByCategory(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const result = await getToolsByCategory();
     res.json(result);
   } catch (err) {
     next(err);
