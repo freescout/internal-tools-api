@@ -2,13 +2,13 @@
 
 ## Technologies
 
-- **Langage:** TypeScript
-- **Framework:** Express.js
-- **ORM:** Sequelize v6
-- **Base de données:** MySQL
-- **Validation:** Zod
-- **Runtime:** Node.js
-- **Port API:** 3000 (configurable via `.env`)
+- **Langage :** TypeScript
+- **Framework :** Express.js
+- **ORM :** Sequelize v6
+- **Base de données :** MySQL
+- **Validation :** Zod
+- **Runtime :** Node.js
+- **Port API :** 3000 (configurable via `.env`)
 
 ## Démarrage Rapide
 
@@ -56,6 +56,8 @@ DB_PASSWORD=your_db_password
 
 ## Endpoints
 
+### Tools (Part 1)
+
 | Méthode | Endpoint         | Description                         |
 | ------- | ---------------- | ----------------------------------- |
 | GET     | `/api/tools`     | Lister tous les outils avec filtres |
@@ -76,6 +78,80 @@ DB_PASSWORD=your_db_password
 | `limit`      | number | Résultats par page (défaut: 10, max: 100)     |
 | `sort_by`    | string | Champ de tri : name, monthly_cost, created_at |
 | `order`      | string | ASC ou DESC (défaut: ASC)                     |
+
+### Analytics (Part 2)
+
+| Méthode | Endpoint                           | Description                                        |
+| ------- | ---------------------------------- | -------------------------------------------------- |
+| GET     | `/api/analytics/department-costs`  | Répartition des coûts par département              |
+| GET     | `/api/analytics/expensive-tools`   | Top outils coûteux avec rating d'efficacité        |
+| GET     | `/api/analytics/tools-by-category` | Répartition des outils et coûts par catégorie      |
+| GET     | `/api/analytics/low-usage-tools`   | Outils sous-utilisés avec recommandations d'action |
+| GET     | `/api/analytics/vendor-summary`    | Analyse et comparaison des fournisseurs            |
+
+### Filtres disponibles (GET /api/analytics/expensive-tools)
+
+| Paramètre  | Type    | Description                                        |
+| ---------- | ------- | -------------------------------------------------- |
+| `limit`    | integer | Nombre d'outils à retourner (défaut: 10, max: 100) |
+| `min_cost` | number  | Coût mensuel minimum (défaut: 0)                   |
+
+### Filtres disponibles (GET /api/analytics/low-usage-tools)
+
+| Paramètre   | Type    | Description                                     |
+| ----------- | ------- | ----------------------------------------------- |
+| `max_users` | integer | Seuil maximum d'utilisateurs actifs (défaut: 5) |
+
+### Filtres disponibles (GET /api/analytics/department-costs)
+
+| Paramètre | Type   | Description                               |
+| --------- | ------ | ----------------------------------------- |
+| `sort_by` | string | Champ de tri : `total_cost`, `department` |
+| `order`   | string | ASC ou DESC (défaut: DESC)                |
+
+## Tests & Edge Cases
+
+Les calculs métier et cas limites ont été validés manuellement via `curl`.
+
+### Calculs métier
+
+```bash
+# Répartition coûts — pourcentages doivent totaliser 100%
+curl http://localhost:3000/api/analytics/department-costs
+
+# Tri alphabétique par département
+curl "http://localhost:3000/api/analytics/department-costs?sort_by=department&order=asc"
+
+# Savings cohérents indépendamment du limit (même valeur attendue)
+curl "http://localhost:3000/api/analytics/expensive-tools?limit=3"
+curl "http://localhost:3000/api/analytics/expensive-tools?limit=10"
+
+# Filtre min_cost — total_tools_analyzed doit refléter le filtre
+curl "http://localhost:3000/api/analytics/expensive-tools?min_cost=50&limit=5"
+```
+
+### Edge Cases
+
+```bash
+# Outils à 0 utilisateurs — warning_level doit être "high" automatiquement
+curl "http://localhost:3000/api/analytics/low-usage-tools?max_users=0"
+
+# Seuil utilisateurs personnalisé
+curl "http://localhost:3000/api/analytics/low-usage-tools?max_users=2"
+
+# Paramètres invalides — doivent retourner 400
+curl "http://localhost:3000/api/analytics/expensive-tools?limit=-5"
+curl "http://localhost:3000/api/analytics/low-usage-tools?max_users=-1"
+```
+
+## Approche Analytics
+
+Les endpoints analytics sont conçus pour alimenter des dashboards de pilotage des coûts SaaS. Quelques principes appliqués :
+
+- **Outils actifs uniquement** — tous les calculs excluent les outils avec `status != 'active'`
+- **Moyenne pondérée** — le coût moyen par utilisateur entreprise est calculé globalement (`SUM(cost) / SUM(users)`) et non comme une moyenne de moyennes
+- **Économies potentielles** — calculées sur l'ensemble des outils analysés, indépendamment du paramètre `limit`
+- **Gestion des cas limites** — division par zéro protégée, `COALESCE` sur les agrégations SQL, outils à 0 utilisateurs traités explicitement
 
 ## Architecture
 
