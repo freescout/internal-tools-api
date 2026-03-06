@@ -90,3 +90,89 @@ export async function getDepartmentCosts(
 
   return { data, summary };
 }
+
+// ─── GET /api/analytics/expensive-tools ──────────────────────────────────────
+
+type EfficiencyRating = "excellent" | "good" | "average" | "low";
+
+function getEfficiencyRating(
+  costPerUser: number,
+  avgCostPerUser: number,
+): EfficiencyRating {
+  if (avgCostPerUser === 0) return "average";
+
+  const ratio = costPerUser / avgCostPerUser;
+
+  if (ratio < 0.5) return "excellent";
+  if (ratio < 0.8) return "good";
+  if (ratio <= 1.2) return "average";
+  return "low";
+}
+
+export async function getExpensiveTools(
+  limit: number = 10,
+  minCost: number = 0,
+) {
+  // Weighted average cost per user across all active tools (0-user tools excluded)
+  const [avgRow] = await sequelize.query<{ avg_cpu: string }>(
+    `SELECT
+       COALESCE(SUM(monthly_cost) / NULLIF(SUM(active_users_count), 0), 0) AS avg_cpu
+     FROM tools
+     WHERE status = 'active' AND active_users_count > 0`,
+    { type: QueryTypes.SELECT },
+  );
+  const avgCostPerUser = parseFloat(avgRow?.avg_cpu ?? "0");
+
+  // Fetch ALL tools (respects min_cost, no limit yet)
+  const rows = await sequelize.query<{
+    id: string;
+    name: string;
+    monthly_cost: string;
+    active_users_count: string;
+    owner_department: string;
+    vendor: string;
+  }>(
+    `SELECT id, name, monthly_cost, active_users_count, owner_department, vendor
+     FROM tools
+     WHERE status = 'active' AND monthly_cost >= :minCost
+     ORDER BY monthly_cost DESC`,
+    { type: QueryTypes.SELECT, replacements: { minCost } },
+  );
+
+  const totalToolsAnalyzed = rows.length;
+  let potentialSavings = 0;
+
+  // Map all tools, compute savings on all of them
+  const allData = rows.map((r) => {
+    const monthlyCost = parseFloat(r.monthly_cost);
+    const activeUsers = parseInt(r.active_users_count, 10);
+    const costPerUser =
+      activeUsers > 0 ? round2(monthlyCost / activeUsers) : round2(monthlyCost);
+    const efficiencyRating: EfficiencyRating =
+      activeUsers === 0
+        ? "low"
+        : getEfficiencyRating(costPerUser, avgCostPerUser);
+
+    if (efficiencyRating === "low") potentialSavings += monthlyCost;
+
+    return {
+      id: parseInt(r.id, 10),
+      name: r.name,
+      monthly_cost: round2(monthlyCost),
+      active_users_count: activeUsers,
+      cost_per_user: costPerUser,
+      department: r.owner_department,
+      vendor: r.vendor,
+      efficiency_rating: efficiencyRating,
+    };
+  });
+
+  return {
+    data: allData.slice(0, limit), // ← top N only in response
+    analysis: {
+      total_tools_analyzed: totalToolsAnalyzed,
+      avg_cost_per_user_company: round2(avgCostPerUser),
+      potential_savings_identified: round2(potentialSavings), // ← across ALL tools
+    },
+  };
+}

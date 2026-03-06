@@ -1,6 +1,6 @@
 // src/routes/analytics.ts
 import { Router } from "express";
-import { departmentCosts } from "../controllers/analytics.js";
+import { departmentCosts, expensiveTools } from "../controllers/analytics.js";
 
 const router = Router();
 
@@ -81,6 +81,77 @@ const router = Router();
  *       500:
  *         description: Erreur serveur
  */
+
 router.get("/department-costs", departmentCosts);
+
+/**
+ * @swagger
+ * /analytics/expensive-tools:
+ *   get:
+ *     summary: Top outils les plus coûteux avec analyse d'efficacité
+ *     description: >
+ *       Retourne les outils les plus coûteux triés par coût décroissant,
+ *       avec un rating d'efficacité basé sur le coût par utilisateur.
+ *     tags: [Analytics]
+ *     parameters:
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           maximum: 100
+ *           default: 10
+ *         description: Nombre d'outils à retourner
+ *       - in: query
+ *         name: min_cost
+ *         schema:
+ *           type: number
+ *           minimum: 0
+ *           default: 0
+ *         description: Coût mensuel minimum (filtre)
+ *     responses:
+ *       200:
+ *         description: Liste des outils coûteux avec ratings d'efficacité
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       id:
+ *                         type: integer
+ *                       name:
+ *                         type: string
+ *                       monthly_cost:
+ *                         type: number
+ *                       active_users_count:
+ *                         type: integer
+ *                       cost_per_user:
+ *                         type: number
+ *                       department:
+ *                         type: string
+ *                       vendor:
+ *                         type: string
+ *                       efficiency_rating:
+ *                         type: string
+ *                         enum: [excellent, good, average, low]
+ *                 analysis:
+ *                   type: object
+ *                   properties:
+ *                     total_tools_analyzed:
+ *                       type: integer
+ *                     avg_cost_per_user_company:
+ *                       type: number
+ *                     potential_savings_identified:
+ *                       type: number
+ *       400:
+ *         description: Paramètre invalide
+ */
+
+router.get("/expensive-tools", expensiveTools);
 
 export default router;

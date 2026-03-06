@@ -1,6 +1,9 @@
 // src/controllers/analytics.ts
 import { Request, Response, NextFunction } from "express";
-import { getDepartmentCosts } from "../services/analytics.js";
+import {
+  getDepartmentCosts,
+  getExpensiveTools,
+} from "../services/analytics.js";
 
 // ─── GET /api/analytics/department-costs ─────────────────────────────────────
 
@@ -16,6 +19,40 @@ export async function departmentCosts(
       (req.query.order as string)?.toUpperCase() === "ASC" ? "ASC" : "DESC";
 
     const result = await getDepartmentCosts(sortBy, order);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function expensiveTools(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const limitRaw =
+      req.query.limit !== undefined ? Number(req.query.limit) : 10;
+    const minCostRaw =
+      req.query.min_cost !== undefined ? Number(req.query.min_cost) : 0;
+
+    if (!Number.isInteger(limitRaw) || limitRaw < 1 || limitRaw > 100) {
+      res.status(400).json({
+        error: "Invalid analytics parameter",
+        details: { limit: "Must be a positive integer between 1 and 100" },
+      });
+      return;
+    }
+
+    if (isNaN(minCostRaw) || minCostRaw < 0) {
+      res.status(400).json({
+        error: "Invalid analytics parameter",
+        details: { min_cost: "Must be a non-negative number" },
+      });
+      return;
+    }
+
+    const result = await getExpensiveTools(limitRaw, minCostRaw);
     res.json(result);
   } catch (err) {
     next(err);
