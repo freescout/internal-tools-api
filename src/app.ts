@@ -1,5 +1,7 @@
 import express from "express";
 import cors from "cors";
+import swaggerUi from "swagger-ui-express";
+import { swaggerSpec } from "./config/swagger";
 import toolRoutes from "./routes/tool.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
 
@@ -13,6 +15,8 @@ app.get("/health", (_req, res) => {
 });
 
 app.use("/api/tools", toolRoutes);
+
+app.use("/api/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 app.use(errorHandler);
 
