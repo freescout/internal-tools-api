@@ -6,6 +6,7 @@ export interface GetToolsFilters {
   department?: string;
   status?: string;
   category?: string;
+  name?: string;
   min_cost?: number;
   max_cost?: number;
   page?: number;
@@ -25,10 +26,12 @@ export async function getTools(filters: GetToolsFilters = {}) {
     limit = 10,
     sort_by = "name",
     order = "ASC",
+    name: toolName,
   } = filters;
 
   const where: WhereOptions = {};
 
+  if (toolName) where["name"] = { [Op.like]: `%${toolName}%` };
   if (department) where["owner_department"] = department;
   if (status) where["status"] = status;
   if (min_cost !== undefined && max_cost !== undefined) {

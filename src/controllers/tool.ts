@@ -18,6 +18,7 @@ export async function getToolsController(req: Request, res: Response) {
       ...(req.query["category"] && {
         category: req.query["category"] as string,
       }),
+      ...(req.query["name"] && { name: req.query["name"] as string }),
       ...(req.query["min_cost"] && {
         min_cost: Number(req.query["min_cost"]) || undefined,
       }),

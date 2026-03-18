@@ -30,6 +30,12 @@ const router = Router();
  *         schema:
  *           type: string
  *       - in: query
+ *         name: name
+ *         schema:
+ *           type: string
+ *         description: Filter by tool name (partial match)
+ *         example: "Slack"
+ *       - in: query
  *         name: min_cost
  *         schema:
  *           type: number
