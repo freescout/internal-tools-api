@@ -29,4 +29,5 @@ services:
       - mysql
 
 volumes:
-  mysql_data:
+  - mysql_data:/var/lib/mysql
+  - ./database/seed.sql:/docker-entrypoint-initdb.d/seed.sql
