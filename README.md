@@ -7,6 +7,7 @@
 - **ORM :** Sequelize v6
 - **Base de données :** MySQL
 - **Validation :** Zod
+- **Logging :** Winston
 - **Runtime :** Node.js
 - **Port API :** 3000 (configurable via `.env`)
 
@@ -15,7 +16,7 @@
 1. Démarrer la base de données :
 
 ```bash
-docker-compose --profile mysql up -d
+docker compose --profile mysql up -d
 ```
 
 2. Installer les dépendances :
@@ -50,9 +51,40 @@ DB_PORT=3306
 DB_NAME=internal_tools
 DB_USER=your_db_user
 DB_PASSWORD=your_db_password
+NODE_ENV=development
 ```
 
 > Les identifiants de connexion sont fournis dans le fichier `back_env.zip` du test technique.
+
+## Docker
+
+### Base de données uniquement
+
+```bash
+docker compose --profile mysql up -d
+```
+
+### API en conteneur
+
+```bash
+# Build
+docker build -t internal-tools-api .
+
+# Run
+docker run -p 3000:3000 --env-file .env --network internal-tools-api_default internal-tools-api
+```
+
+| Service    | URL                     |
+| ---------- | ----------------------- |
+| API        | `http://localhost:3000` |
+| MySQL      | `localhost:3306`        |
+| phpMyAdmin | `http://localhost:8080` |
+
+### Arrêter les conteneurs
+
+```bash
+docker compose --profile mysql down
+```
 
 ## Endpoints
 
@@ -78,6 +110,7 @@ DB_PASSWORD=your_db_password
 | `limit`      | number | Résultats par page (défaut: 10, max: 100)     |
 | `sort_by`    | string | Champ de tri : name, monthly_cost, created_at |
 | `order`      | string | ASC ou DESC (défaut: ASC)                     |
+| `name`       | string | Filtrer par nom d'outil (recherche partielle) |
 
 ### Analytics (Part 2)
 
@@ -111,37 +144,12 @@ DB_PASSWORD=your_db_password
 
 ## Tests & Edge Cases
 
-Les calculs métier et cas limites ont été validés manuellement via `curl`.
-
-### Calculs métier
+## Tests
 
 ```bash
-# Répartition coûts — pourcentages doivent totaliser 100%
-curl http://localhost:3000/api/analytics/department-costs
-
-# Tri alphabétique par département
-curl "http://localhost:3000/api/analytics/department-costs?sort_by=department&order=asc"
-
-# Savings cohérents indépendamment du limit (même valeur attendue)
-curl "http://localhost:3000/api/analytics/expensive-tools?limit=3"
-curl "http://localhost:3000/api/analytics/expensive-tools?limit=10"
-
-# Filtre min_cost — total_tools_analyzed doit refléter le filtre
-curl "http://localhost:3000/api/analytics/expensive-tools?min_cost=50&limit=5"
-```
-
-### Edge Cases
-
-```bash
-# Outils à 0 utilisateurs — warning_level doit être "high" automatiquement
-curl "http://localhost:3000/api/analytics/low-usage-tools?max_users=0"
-
-# Seuil utilisateurs personnalisé
-curl "http://localhost:3000/api/analytics/low-usage-tools?max_users=2"
-
-# Paramètres invalides — doivent retourner 400
-curl "http://localhost:3000/api/analytics/expensive-tools?limit=-5"
-curl "http://localhost:3000/api/analytics/low-usage-tools?max_users=-1"
+yarn test          # Run all tests
+yarn test:watch    # Watch mode
+yarn test:coverage # Coverage report
 ```
 
 ## Approche Analytics
