@@ -1,6 +1,14 @@
 // src/services/analytics.ts
 import { QueryTypes } from "sequelize";
 import { sequelize } from "../config/database";
+import {
+  EFFICIENCY_THRESHOLDS,
+  WARNING_THRESHOLDS,
+  VENDOR_EFFICIENCY_THRESHOLDS,
+  DEFAULT_MAX_USERS,
+  DEFAULT_LIMIT,
+  MAX_LIMIT,
+} from "../config/constants.js";
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -30,17 +38,40 @@ interface DepartmentCostsSummary {
   most_expensive_department: string;
 }
 
-export async function getDepartmentCosts(
-  sortBy: SortByDept = "total_cost",
-  order: SortOrder = "DESC",
-): Promise<{
-  data: DepartmentCostRow[];
-  summary: DepartmentCostsSummary;
-  message?: string;
-}> {
-  const sortField = sortBy === "department" ? "department" : "total_cost";
+function mapDepartmentRow(
+  r: {
+    department: string;
+    total_cost: string;
+    tools_count: string;
+    total_users: string;
+  },
+  totalCompanyCost: number,
+): DepartmentCostRow {
+  const totalCost = parseFloat(r.total_cost);
+  const toolsCount = parseInt(r.tools_count, 10);
+  return {
+    department: r.department,
+    total_cost: round2(totalCost),
+    tools_count: toolsCount,
+    total_users: parseInt(r.total_users, 10),
+    average_cost_per_tool: toolsCount > 0 ? round2(totalCost / toolsCount) : 0,
+    cost_percentage:
+      totalCompanyCost > 0 ? round1((totalCost / totalCompanyCost) * 100) : 0,
+  };
+}
 
-  const rows = await sequelize.query<{
+function getMostExpensiveDepartment(data: DepartmentCostRow[]): string {
+  return (
+    [...data].sort((a, b) =>
+      b.total_cost !== a.total_cost
+        ? b.total_cost - a.total_cost
+        : a.department.localeCompare(b.department),
+    )[0]?.department ?? ""
+  );
+}
+
+async function queryDepartmentCosts(sortField: string, order: SortOrder) {
+  return sequelize.query<{
     department: string;
     total_cost: string;
     tools_count: string;
@@ -54,57 +85,46 @@ export async function getDepartmentCosts(
      FROM tools
      WHERE status = 'active'
      GROUP BY owner_department
-     ORDER BY ${sortField} ${order}`,
+    ORDER BY ${sortField === "department" ? "owner_department COLLATE utf8mb4_unicode_ci" : "total_cost"} ${order}`,
     { type: QueryTypes.SELECT },
   );
+}
+
+function emptyDepartmentResponse() {
+  return {
+    data: [],
+    message: "No analytics data available - ensure tools data exists",
+    summary: {
+      total_company_cost: 0,
+      departments_count: 0,
+      most_expensive_department: "",
+    },
+  };
+}
+
+export async function getDepartmentCosts(
+  sortBy: SortByDept = "total_cost",
+  order: SortOrder = "DESC",
+) {
+  const sortField = sortBy === "department" ? "department" : "total_cost";
+  const rows = await queryDepartmentCosts(sortField, order);
+
+  if (rows.length === 0) return emptyDepartmentResponse();
 
   const totalCompanyCost = rows.reduce(
-    (acc, r) => acc + parseFloat(r.total_cost),
+    (acc: number, r) => acc + parseFloat(r.total_cost),
     0,
   );
+  const data = rows.map((r) => mapDepartmentRow(r, totalCompanyCost));
 
-  const data: DepartmentCostRow[] = rows.map((r) => {
-    const totalCost = parseFloat(r.total_cost);
-    const toolsCount = parseInt(r.tools_count, 10);
-
-    return {
-      department: r.department,
-      total_cost: round2(totalCost),
-      tools_count: toolsCount,
-      total_users: parseInt(r.total_users, 10),
-      average_cost_per_tool:
-        toolsCount > 0 ? round2(totalCost / toolsCount) : 0,
-      cost_percentage:
-        totalCompanyCost > 0 ? round1((totalCost / totalCompanyCost) * 100) : 0,
-    };
-  });
-
-  // most_expensive_department: highest total_cost, alphabetical on tie
-  const sorted = [...data].sort((a, b) =>
-    b.total_cost !== a.total_cost
-      ? b.total_cost - a.total_cost
-      : a.department.localeCompare(b.department),
-  );
-
-  const summary: DepartmentCostsSummary = {
-    total_company_cost: round2(totalCompanyCost),
-    departments_count: data.length,
-    most_expensive_department: sorted[0]?.department ?? "",
+  return {
+    data,
+    summary: {
+      total_company_cost: round2(totalCompanyCost),
+      departments_count: data.length,
+      most_expensive_department: getMostExpensiveDepartment(data),
+    },
   };
-
-  if (data.length === 0) {
-    return {
-      data: [],
-      message: "No analytics data available - ensure tools data exists",
-      summary: {
-        total_company_cost: 0,
-        departments_count: 0,
-        most_expensive_department: "",
-      },
-    };
-  }
-
-  return { data, summary };
 }
 
 // ─── GET /api/analytics/expensive-tools ──────────────────────────────────────
@@ -119,17 +139,13 @@ function getEfficiencyRating(
 
   const ratio = costPerUser / avgCostPerUser;
 
-  if (ratio < 0.5) return "excellent";
-  if (ratio < 0.8) return "good";
-  if (ratio <= 1.2) return "average";
+  if (ratio < EFFICIENCY_THRESHOLDS.EXCELLENT) return "excellent";
+  if (ratio < EFFICIENCY_THRESHOLDS.GOOD) return "good";
+  if (ratio <= EFFICIENCY_THRESHOLDS.AVERAGE) return "average";
   return "low";
 }
 
-export async function getExpensiveTools(
-  limit: number = 10,
-  minCost: number = 0,
-) {
-  // Weighted average cost per user across all active tools (0-user tools excluded)
+async function getAvgCostPerUser(): Promise<number> {
   const [avgRow] = await sequelize.query<{ avg_cpu: string }>(
     `SELECT
        COALESCE(SUM(monthly_cost) / NULLIF(SUM(active_users_count), 0), 0) AS avg_cpu
@@ -137,10 +153,11 @@ export async function getExpensiveTools(
      WHERE status = 'active' AND active_users_count > 0`,
     { type: QueryTypes.SELECT },
   );
-  const avgCostPerUser = parseFloat(avgRow?.avg_cpu ?? "0");
+  return parseFloat(avgRow?.avg_cpu ?? "0");
+}
 
-  // Fetch ALL tools (respects min_cost, no limit yet)
-  const rows = await sequelize.query<{
+async function queryExpensiveTools(minCost: number) {
+  return sequelize.query<{
     id: string;
     name: string;
     monthly_cost: string;
@@ -154,36 +171,30 @@ export async function getExpensiveTools(
      ORDER BY monthly_cost DESC`,
     { type: QueryTypes.SELECT, replacements: { minCost } },
   );
+}
 
-  if (rows.length === 0) {
-    return {
-      data: [],
-      message: "No analytics data available - ensure tools data exists",
-      analysis: {
-        total_tools_analyzed: 0,
-        avg_cost_per_user_company: 0,
-        potential_savings_identified: 0,
-      },
-    };
-  }
+function mapExpensiveTool(
+  r: {
+    id: string;
+    name: string;
+    monthly_cost: string;
+    active_users_count: string;
+    owner_department: string;
+    vendor: string;
+  },
+  avgCostPerUser: number,
+) {
+  const monthlyCost = parseFloat(r.monthly_cost);
+  const activeUsers = parseInt(r.active_users_count, 10);
+  const costPerUser =
+    activeUsers > 0 ? round2(monthlyCost / activeUsers) : round2(monthlyCost);
+  const efficiencyRating: EfficiencyRating =
+    activeUsers === 0
+      ? "low"
+      : getEfficiencyRating(costPerUser, avgCostPerUser);
 
-  const totalToolsAnalyzed = rows.length;
-  let potentialSavings = 0;
-
-  // Map all tools, compute savings on all of them
-  const allData = rows.map((r) => {
-    const monthlyCost = parseFloat(r.monthly_cost);
-    const activeUsers = parseInt(r.active_users_count, 10);
-    const costPerUser =
-      activeUsers > 0 ? round2(monthlyCost / activeUsers) : round2(monthlyCost);
-    const efficiencyRating: EfficiencyRating =
-      activeUsers === 0
-        ? "low"
-        : getEfficiencyRating(costPerUser, avgCostPerUser);
-
-    if (efficiencyRating === "low") potentialSavings += monthlyCost;
-
-    return {
+  return {
+    tool: {
       id: parseInt(r.id, 10),
       name: r.name,
       monthly_cost: round2(monthlyCost),
@@ -192,13 +203,40 @@ export async function getExpensiveTools(
       department: r.owner_department,
       vendor: r.vendor,
       efficiency_rating: efficiencyRating,
-    };
+    },
+    saving: efficiencyRating === "low" ? monthlyCost : 0,
+  };
+}
+
+function emptyExpensiveToolsResponse() {
+  return {
+    data: [],
+    message: "No analytics data available - ensure tools data exists",
+    analysis: {
+      total_tools_analyzed: 0,
+      avg_cost_per_user_company: 0,
+      potential_savings_identified: 0,
+    },
+  };
+}
+
+export async function getExpensiveTools(limit = DEFAULT_LIMIT, minCost = 0) {
+  const avgCostPerUser = await getAvgCostPerUser();
+  const rows = await queryExpensiveTools(minCost);
+
+  if (rows.length === 0) return emptyExpensiveToolsResponse();
+
+  let potentialSavings = 0;
+  const allData = rows.map((r) => {
+    const { tool, saving } = mapExpensiveTool(r, avgCostPerUser);
+    potentialSavings += saving;
+    return tool;
   });
 
   return {
     data: allData.slice(0, limit),
     analysis: {
-      total_tools_analyzed: totalToolsAnalyzed,
+      total_tools_analyzed: rows.length,
       avg_cost_per_user_company: round2(avgCostPerUser),
       potential_savings_identified: round2(potentialSavings),
     },
@@ -207,8 +245,8 @@ export async function getExpensiveTools(
 
 // ─── GET /api/analytics/tools-by-category ────────────────────────────────────
 
-export async function getToolsByCategory() {
-  const rows = await sequelize.query<{
+async function queryToolsByCategory() {
+  return sequelize.query<{
     category_name: string;
     tools_count: string;
     total_cost: string;
@@ -225,6 +263,56 @@ export async function getToolsByCategory() {
      ORDER BY total_cost DESC`,
     { type: QueryTypes.SELECT },
   );
+}
+
+function mapCategoryRow(
+  r: {
+    category_name: string;
+    tools_count: string;
+    total_cost: string;
+    total_users: string;
+  },
+  totalCompanyCost: number,
+) {
+  const totalCost = parseFloat(r.total_cost);
+  const totalUsers = parseInt(r.total_users, 10);
+
+  return {
+    category_name: r.category_name,
+    tools_count: parseInt(r.tools_count, 10),
+    total_cost: round2(totalCost),
+    total_users: totalUsers,
+    percentage_of_budget:
+      totalCompanyCost > 0 ? round1((totalCost / totalCompanyCost) * 100) : 0,
+    average_cost_per_user: totalUsers > 0 ? round2(totalCost / totalUsers) : 0,
+  };
+}
+
+function getCategoryInsights(data: ReturnType<typeof mapCategoryRow>[]) {
+  const mostExpensiveCategory =
+    [...data].sort((a, b) =>
+      b.total_cost !== a.total_cost
+        ? b.total_cost - a.total_cost
+        : a.category_name.localeCompare(b.category_name),
+    )[0]?.category_name ?? "";
+
+  const mostEfficientCategory =
+    [...data]
+      .filter((d) => d.total_users > 0)
+      .sort((a, b) =>
+        a.average_cost_per_user !== b.average_cost_per_user
+          ? a.average_cost_per_user - b.average_cost_per_user
+          : a.category_name.localeCompare(b.category_name),
+      )[0]?.category_name ?? "";
+
+  return {
+    most_expensive_category: mostExpensiveCategory,
+    most_efficient_category: mostEfficientCategory,
+  };
+}
+
+export async function getToolsByCategory() {
+  const rows = await queryToolsByCategory();
 
   if (rows.length === 0) {
     return {
@@ -235,47 +323,14 @@ export async function getToolsByCategory() {
   }
 
   const totalCompanyCost = rows.reduce(
-    (acc, r) => acc + parseFloat(r.total_cost),
+    (acc: number, r) => acc + parseFloat(r.total_cost),
     0,
   );
-
-  const data = rows.map((r) => {
-    const totalCost = parseFloat(r.total_cost);
-    const totalUsers = parseInt(r.total_users, 10);
-
-    return {
-      category_name: r.category_name,
-      tools_count: parseInt(r.tools_count, 10),
-      total_cost: round2(totalCost),
-      total_users: totalUsers,
-      percentage_of_budget:
-        totalCompanyCost > 0 ? round1((totalCost / totalCompanyCost) * 100) : 0,
-      average_cost_per_user:
-        totalUsers > 0 ? round2(totalCost / totalUsers) : 0,
-    };
-  });
-
-  const mostExpensiveCategory =
-    [...data].sort((a, b) =>
-      b.total_cost !== a.total_cost
-        ? b.total_cost - a.total_cost
-        : a.category_name.localeCompare(b.category_name),
-    )[0]?.category_name ?? "";
-
-  const withUsers = data.filter((d) => d.total_users > 0);
-  const mostEfficientCategory =
-    [...withUsers].sort((a, b) =>
-      a.average_cost_per_user !== b.average_cost_per_user
-        ? a.average_cost_per_user - b.average_cost_per_user
-        : a.category_name.localeCompare(b.category_name),
-    )[0]?.category_name ?? "";
+  const data = rows.map((r) => mapCategoryRow(r, totalCompanyCost));
 
   return {
     data,
-    insights: {
-      most_expensive_category: mostExpensiveCategory,
-      most_efficient_category: mostEfficientCategory,
-    },
+    insights: getCategoryInsights(data),
   };
 }
 
@@ -288,8 +343,8 @@ function getWarningLevel(
   hasNoUsers: boolean,
 ): WarningLevel {
   if (hasNoUsers) return "high";
-  if (costPerUser > 50) return "high";
-  if (costPerUser >= 20) return "medium";
+  if (costPerUser > WARNING_THRESHOLDS.MEDIUM) return "high";
+  if (costPerUser >= WARNING_THRESHOLDS.LOW) return "medium";
   return "low";
 }
 
@@ -379,9 +434,10 @@ export async function getLowUsageTools(maxUsers: number = 5) {
 type VendorEfficiency = "excellent" | "good" | "average" | "poor";
 
 function getVendorEfficiency(avgCostPerUser: number): VendorEfficiency {
-  if (avgCostPerUser < 5) return "excellent";
-  if (avgCostPerUser < 15) return "good";
-  if (avgCostPerUser <= 25) return "average";
+  if (avgCostPerUser < VENDOR_EFFICIENCY_THRESHOLDS.EXCELLENT)
+    return "excellent";
+  if (avgCostPerUser < VENDOR_EFFICIENCY_THRESHOLDS.GOOD) return "good";
+  if (avgCostPerUser <= VENDOR_EFFICIENCY_THRESHOLDS.AVERAGE) return "average";
   return "poor";
 }
 
